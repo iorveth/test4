@@ -20,19 +20,69 @@ async function writeData(data) {
 router.get('/', async (req, res, next) => {
   try {
     const data = await readData();
-    const { limit, q } = req.query;
+    const {
+      page = 1,
+      limit = 20,
+      q = '',
+      sortBy = 'id',
+      sortOrder = 'asc'
+    } = req.query;
+
     let results = data;
-
+    
+    // Enhanced search functionality
     if (q) {
-      // Simple substring search (sub‑optimal)
-      results = results.filter(item => item.name.toLowerCase().includes(q.toLowerCase()));
+      const searchTerm = q.toLowerCase().trim();
+      results = results.filter(item =>
+        item.name.toLowerCase().includes(searchTerm) ||
+        (item.description && item.description.toLowerCase().includes(searchTerm)) ||
+        (item.category && item.category.toLowerCase().includes(searchTerm))
+      );
     }
 
-    if (limit) {
-      results = results.slice(0, parseInt(limit));
-    }
+    // Sorting
+    results.sort((a, b) => {
+      let aVal = a[sortBy];
+      let bVal = b[sortBy];
+      
+      if (typeof aVal === 'string') {
+        aVal = aVal.toLowerCase();
+        bVal = bVal.toLowerCase();
+      }
+      
+      if (sortOrder === 'desc') {
+        return aVal < bVal ? 1 : aVal > bVal ? -1 : 0;
+      }
+      return aVal > bVal ? 1 : aVal < bVal ? -1 : 0;
+    });
+
+    // Pagination
+    const pageNum = Math.max(1, parseInt(page));
+    const limitNum = Math.min(100, Math.max(1, parseInt(limit))); // Max 100 items per page
+    const startIndex = (pageNum - 1) * limitNum;
+    const endIndex = startIndex + limitNum;
+    const paginatedResults = results.slice(startIndex, endIndex);
+
+    // Response with metadata
+    const response = {
+      data: paginatedResults,
+      pagination: {
+        currentPage: pageNum,
+        totalPages: Math.ceil(results.length / limitNum),
+        totalItems: results.length,
+        itemsPerPage: limitNum,
+        hasNext: endIndex < results.length,
+        hasPrev: pageNum > 1
+      },
+      filters: {
+        search: q,
+        sortBy,
+        sortOrder
+      }
+    };
+
     initialPath();
-    res.json(results);
+    res.json(response);
   } catch (err) {
     next(err);
   }
